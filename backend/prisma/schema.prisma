@@ -1,0 +1,275 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  STUDENT
+  UNIVERSITY
+  COMPANY
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  REVIEWED
+  ACCEPTED
+  REJECTED
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role
+  isActive     Boolean  @default(true)
+
+  student      Student?
+  university   University?
+  company      Company?
+  sessions     Session[]
+
+  auditLogs    AuditLog[]
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  actorUserId Int
+  action      String
+  entityType  String
+  entityId    Int?
+  details     Json?
+  createdAt   DateTime @default(now())
+
+  actor User @relation(fields: [actorUserId], references: [id], onDelete: Cascade)
+  @@index([actorUserId])
+  @@index([entityType])
+}
+
+model Session {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  refreshHash String
+  userAgent   String?
+  ip          String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model University {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @unique
+  name      String
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  students  Student[]
+  courses   Course[]
+}
+
+model Company {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @unique
+  name      String
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opportunities Opportunity[]
+  feedbacks  Feedback[]
+}
+
+model Student {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @unique
+  universityId Int?
+
+  major        String?
+  level        Int?
+  bio          String?
+
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  university   University? @relation(fields: [universityId], references: [id])
+
+  skills       StudentSkill[]
+  projects     Project[]
+  certificates Certificate[]
+  cvProfile    CVProfile?
+
+  applications Application[]
+  notifications Notification[]
+}
+
+model Skill {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  students  StudentSkill[]
+  opportunitySkills OpportunitySkill[]
+}
+
+model StudentSkill {
+  id          Int      @id @default(autoincrement())
+  studentId   Int
+  skillId     Int
+  selfLevel   Int      @default(0)
+  evidenceUrl String?
+  updatedAt   DateTime @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, skillId])
+  @@index([studentId])
+  @@index([skillId])
+}
+
+model Project {
+  id          Int      @id @default(autoincrement())
+  studentId   Int
+  title       String
+  description String?
+  url         String?
+  createdAt   DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  @@index([studentId])
+}
+
+model Certificate {
+  id        Int      @id @default(autoincrement())
+  studentId Int
+  title     String
+  issuer    String?
+  url       String?
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  @@index([studentId])
+}
+
+model CVProfile {
+  id        Int      @id @default(autoincrement())
+  studentId Int      @unique
+  content   Json
+  shareToken String?  @unique
+  shareEnabled Boolean @default(false)
+  updatedAt DateTime @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Opportunity {
+  id          Int      @id @default(autoincrement())
+  companyId   Int
+  title       String
+  description String
+  city        String?
+  type        String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  skills      OpportunitySkill[]
+  applications Application[]
+
+  @@index([companyId])
+}
+
+model OpportunitySkill {
+  id            Int @id @default(autoincrement())
+  opportunityId Int
+  skillId       Int
+  weight        Int @default(1)
+
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  skill       Skill       @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([opportunityId, skillId])
+}
+
+model Application {
+  id            Int               @id @default(autoincrement())
+  opportunityId Int
+  studentId     Int
+  status        ApplicationStatus @default(SUBMITTED)
+  matchScore    Int               @default(0)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  student     Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([opportunityId, studentId])
+  @@index([studentId])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  studentId Int
+  title     String
+  body      String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  @@index([studentId])
+}
+
+model Course {
+  id           Int      @id @default(autoincrement())
+  universityId Int
+  title        String
+  code         String?
+
+  university   University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  outcomes     CourseOutcome[]
+  feedbacks    Feedback[]
+
+  @@index([universityId])
+}
+
+model LearningOutcome {
+  id        Int      @id @default(autoincrement())
+  title     String   @unique
+  createdAt DateTime @default(now())
+
+  courses CourseOutcome[]
+  feedbacks Feedback[]
+}
+
+model CourseOutcome {
+  id        Int @id @default(autoincrement())
+  courseId  Int
+  outcomeId Int
+
+  course  Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  outcome LearningOutcome @relation(fields: [outcomeId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, outcomeId])
+}
+
+model Feedback {
+  id        Int      @id @default(autoincrement())
+  companyId Int
+  courseId  Int?
+  outcomeId Int?
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  course  Course? @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  outcome LearningOutcome? @relation(fields: [outcomeId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+}
